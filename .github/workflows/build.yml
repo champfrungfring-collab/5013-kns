@@ -35,13 +35,24 @@ jobs:
       always()
       && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
       && (needs.validate.result == 'success' || needs.validate.result == 'skipped')
-    # Prefer Intel pool when arm64 macos-26 queue hits the ~15m hosted-runner cap.
-    runs-on: macos-26-intel
+    # MacinCloud ~$29/mo org runner (no per-minute fee). Hosted fallback: macos-26-intel.
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 90
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode (runner may differ from GitHub-hosted image)
+        run: |
+          for app in /Applications/Xcode_26.0.1.app /Applications/Xcode_26.app /Applications/Xcode.app; do
+            if [[ -d "$app/Contents/Developer" ]]; then
+              echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          ls -1 /Applications/Xcode*.app || true
+          echo "No suitable Xcode.app found" >&2
+          exit 1
 
       - name: Cache DerivedData
         uses: actions/cache@v4
