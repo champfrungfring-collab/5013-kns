@@ -4,12 +4,9 @@ workflows:
     name: 5013-KNS-IPA
     max_build_duration: 120
     instance_type: mac_mini_m4
+    # IPA หลักใช้ GitHub Actions (workflow_dispatch) เหมือน ChampFF
     triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
+      events: []
     environment:
       vars:
         XCODE_PROJECT: ThreeOneOSSix.xcodeproj
