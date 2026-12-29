@@ -1,0 +1,51 @@
+# Codemagic IPA for 5013-KNS (unsigned). See 3105-kns/codemagic.yaml for billing notes.
+workflows:
+  kns-5013-ipa:
+    name: 5013-KNS-IPA
+    max_build_duration: 120
+    instance_type: mac_mini_m4
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    environment:
+      vars:
+        XCODE_PROJECT: ThreeOneOSSix.xcodeproj
+        XCODE_SCHEME: "5013"
+      xcode: latest
+    scripts:
+      - name: Fast policy smoke (no full xcode test suite)
+        script: |
+          node Tests/verify_release_cleanup.cjs
+          python3 Tests/verify_command_timeout.py
+          python3 Tests/verify_dock_fixture_runner.py
+      - name: AirLift + Xcode
+        script: |
+          python3 scripts/fetch_airlift.py
+          xcodebuild -version
+          xcodebuild -list -project ThreeOneOSSix.xcodeproj
+      - name: Build unsigned Release (iphoneos)
+        script: |
+          xcodebuild -project ThreeOneOSSix.xcodeproj -scheme 5013 \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/codemagic-5013" \
+            -jobs "$(sysctl -n hw.ncpu)" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package IPA
+        script: |
+          APP="$HOME/Library/Developer/Xcode/DerivedData/codemagic-5013/Build/Products/Release-iphoneos/5013.app"
+          test -d "$APP"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP" Payload/
+          IPA_NAME="5013-KNS-${VERSION}-unsigned.ipa"
+          zip -qry "$IPA_NAME" Payload
+          rm -rf Payload
+          ls -lh "$IPA_NAME"
+    artifacts:
+      - 5013-KNS-*-unsigned.ipa
