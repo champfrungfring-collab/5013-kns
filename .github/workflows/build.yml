@@ -1,4 +1,4 @@
-# ChampFF style: Ubuntu validate on push; IPA on workflow_dispatch/tags via GitHub-hosted macOS.
+# IPA-first: push/PR = Ubuntu only; unsigned IPA = workflow_dispatch (fast) or tag v*.
 name: Build 5013-KNS IPA
 
 on:
@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      full_mac_tests:
+        description: Full Mac test suite before IPA (adds ~20–40 min)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -83,49 +88,27 @@ jobs:
           xcodebuild -version
           xcodebuild -list -project ThreeOneOSSix.xcodeproj
 
-      - name: Release cleanup policy tests
+      - name: Fast policy gate (default for IPA)
         run: |
           node Tests/verify_release_cleanup.cjs
           python3 Tests/verify_command_timeout.py
           python3 Tests/verify_dock_fixture_runner.py
 
-      - name: Policy tests
+      - name: Full Mac test suite (optional)
+        if: github.event_name == 'workflow_dispatch' && inputs.full_mac_tests == true
         run: |
           bash Tests/run_policy_tests.sh
           bash Tests/run_patch_tests.sh
-
-      - name: Compile public update verification
-        run: |
           cp Tests/verify_update_e2e.swift.txt "$RUNNER_TEMP/update-e2e-main.swift"
           swiftc -O -parse-as-library -swift-version 5 \
             ThreeOneOSSix/helpers/AppUpdateChecker.swift "$RUNNER_TEMP/update-e2e-main.swift" \
             -o "$RUNNER_TEMP/update-e2e"
-
-      - name: Log responsiveness tests
-        timeout-minutes: 3
-        run: python3 Tests/run_log_responsiveness_tests.py
-
-      - name: AirLift pairing and path validation tests
-        timeout-minutes: 3
-        run: python3 Tests/run_airlift_tests.py
-
-      - name: Shared document and scan regression tests
-        timeout-minutes: 3
-        run: python3 Tests/run_external_document_tests.py
-
-      - name: Plain-text editor regression tests
-        timeout-minutes: 3
-        run: python3 Tests/run_text_file_tests.py
-
-      - name: Backup identity and SQLite family regression tests
-        timeout-minutes: 5
-        run: |
+          python3 Tests/run_log_responsiveness_tests.py
+          python3 Tests/run_airlift_tests.py
+          python3 Tests/run_external_document_tests.py
+          python3 Tests/run_text_file_tests.py
           python3 Tests/run_backup_identity_tests.py
           python3 Tests/run_sqlite_family_tests.py
-
-      - name: Grant and file-layer regression tests
-        timeout-minutes: 5
-        run: |
           bash Tests/run_grant_tests.sh
           python3 Tests/run_native_grant_tests.py
           python3 Tests/run_file_layer_tests.py

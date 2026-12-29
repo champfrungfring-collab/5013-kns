@@ -4,7 +4,7 @@ workflows:
     name: 5013-KNS-IPA
     max_build_duration: 120
     instance_type: mac_mini_m4
-    # IPA หลักใช้ GitHub Actions (workflow_dispatch) เหมือน ChampFF
+    # IPA path: Start build manually in Codemagic UI (no auto push).
     triggering:
       events: []
     environment:
@@ -27,6 +27,7 @@ workflows:
         script: |
           xcodebuild -project ThreeOneOSSix.xcodeproj -scheme 5013 \
             -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/codemagic-5013" \
             -jobs "$(sysctl -n hw.ncpu)" \
             COMPILER_INDEX_STORE_ENABLE=NO \
