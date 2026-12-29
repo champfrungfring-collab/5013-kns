@@ -37,11 +37,19 @@ jobs:
       && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
       && (needs.validate.result == 'success' || needs.validate.result == 'skipped')
     runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
+
+      # macos-26 images ship Xcode 26.x but not the matching iOS platform; device builds fail with exit 70.
+      - name: Install iOS platform for Xcode 26
+        timeout-minutes: 35
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.0.1.app/Contents/Developer
+          xcodebuild -showsdks
+          sudo xcodebuild -downloadPlatform iOS
 
       - name: Cache DerivedData
         uses: actions/cache@v4
