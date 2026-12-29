@@ -38,18 +38,33 @@ jobs:
       && (needs.validate.result == 'success' || needs.validate.result == 'skipped')
     runs-on: macos-26-intel
     timeout-minutes: 120
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
-      # macos-26 images ship Xcode 26.x but not the matching iOS platform; device builds fail with exit 70.
-      - name: Install iOS platform for Xcode 26
-        timeout-minutes: 35
+      # Pinned Xcode_26.0.1 lacks the iOS 26.0 *platform* on hosted runners (SDK yes, destination exit 70).
+      # Image default (26.6) ships a matching iOS device platform; download only if still missing.
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Ensure iOS device platform is installed
+        timeout-minutes: 40
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.0.1.app/Contents/Developer
+          set -euo pipefail
+          sudo xcodebuild -license accept || true
+          sudo xcodebuild -runFirstLaunch || true
+          xcodebuild -version
           xcodebuild -showsdks
-          sudo xcodebuild -downloadPlatform iOS
+          DEST_JSON="$(xcodebuild -project ThreeOneOSSix.xcodeproj -scheme 5013 -sdk iphoneos -destination 'generic/platform=iOS' -showdestinations 2>&1 || true)"
+          echo "$DEST_JSON"
+          if echo "$DEST_JSON" | grep -q 'is not installed'; then
+            echo "Downloading iOS platform for $(xcodebuild -version | awk 'NR==1{print $2}')..."
+            xcodebuild -downloadPlatform iOS || sudo xcodebuild -downloadPlatform iOS
+            DEST_JSON="$(xcodebuild -project ThreeOneOSSix.xcodeproj -scheme 5013 -sdk iphoneos -destination 'generic/platform=iOS' -showdestinations)"
+            echo "$DEST_JSON"
+            echo "$DEST_JSON" | grep -q 'is not installed' && exit 1
+          fi
 
       - name: Cache DerivedData
         uses: actions/cache@v4
