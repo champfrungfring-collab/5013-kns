@@ -17,7 +17,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release cleanup policy tests (no Xcode)
+        run: |
+          node Tests/verify_release_cleanup.cjs
+          python3 Tests/verify_command_timeout.py
+          python3 Tests/verify_dock_fixture_runner.py
+
   build:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-15
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
