@@ -111,6 +111,7 @@ jobs:
         run: |
           xcodebuild -project ThreeOneOSSix.xcodeproj -scheme 5013 \
             -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -jobs "$(sysctl -n hw.ncpu)" \
             COMPILER_INDEX_STORE_ENABLE=NO \
