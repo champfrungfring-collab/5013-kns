@@ -1,6 +1,6 @@
 # 5013-KNS
 
-Fork จาก [samiffx/project](https://github.com/samiffx/project) + ระบบ **KNS** (แบบ [3105-kns](https://github.com/ChampFF/3105-kns)) สำหรับ client **`5013`**
+Fork จาก [samiffx/project](https://github.com/samiffx/project) + ระบบ **KNS** (แบบ [3105-kns](https://github.com/champfrungfring-collab/3105-kns)) สำหรับ client **`5013`**
 
 - Login / คีย์ผ่าน KNS_Web (`/getudid.php?app=5013`, `/api/activate`)
 - ดึงแพตช์ออนไลน์: ตั้งค่า → **KNS · คีย์และแพตช์** → ไฟล์อยู่ที่ **ไฟล์ → ฉัน → KNS-Patch**
@@ -8,7 +8,7 @@ Fork จาก [samiffx/project](https://github.com/samiffx/project) + ระบ
 
 ## Build IPA บน GitHub
 
-1. Push ขึ้น `ChampFF/5013-kns`
+1. Push ขึ้น `champfrungfring-collab/5013-kns`
 2. Actions → **Build 5013-KNS IPA** (รันอัตโนมัติเมื่อ push `main`)
 3. ดาวน์โหลด artifact **5013-KNS-IPA**  
    หรือ push tag `v*` เพื่อสร้าง Release พร้อมไฟล์ `.ipa`
