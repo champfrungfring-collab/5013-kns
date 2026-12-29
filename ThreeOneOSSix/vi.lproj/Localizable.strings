@@ -1661,3 +1661,14 @@
 "home.filter.label" = "Lọc nhóm tính năng";
 "browser.overview.subtitle" = "Duyệt workspace và dữ liệu ứng dụng từ một nơi.";
 "browser.overview.apps" = "Ứng dụng";
+
+"patch_hack.online_title" = "อัปเดตออนไลน์";
+"patch_hack.online_source_remote" = "แหล่ง: ออนไลน์ (%@)";
+"patch_hack.online_source_bundled" = "แหล่ง: ใน IPA (%@)";
+"patch_hack.online_auto_desc" = "ดึงแพตช์ล่าสุดออนไลน์โดยไม่ต้องติดตั้ง IPA ใหม่";
+"patch_hack.online_off_desc" = "ปิดอัปเดตออนไลน์ ใช้ CoreAssets ที่มากับ IPA";
+"patch_hack.online_check_btn" = "ตรวจสอบ";
+"patch_hack.online_checking" = "กำลังตรวจสอบ...";
+"patch_hack.online_updated_msg" = "ดาวน์โหลดอัปเดตล่าสุดแล้ว (%@) กดแพตช์เพื่อใช้";
+"patch_hack.online_uptodate_msg" = "คุณใช้เวอร์ชันล่าสุดอยู่แล้ว";
+"patch_hack.online_failed_msg" = "เชื่อมต่อเซิร์ฟเวอร์อัปเดตไม่ได้ ใช้ไฟล์สำรองในเครื่อง";

@@ -1661,3 +1661,14 @@
 "home.filter.label" = "Filter feature groups";
 "browser.overview.subtitle" = "Browse your workspace and app data in one place.";
 "browser.overview.apps" = "Apps";
+
+"patch_hack.online_title" = "Update Online";
+"patch_hack.online_source_remote" = "Source: Online (%@)";
+"patch_hack.online_source_bundled" = "Source: Bundled (%@)";
+"patch_hack.online_auto_desc" = "Auto-fetches latest patches online without reinstalling the IPA.";
+"patch_hack.online_off_desc" = "Online update paused; using CoreAssets bundled in the IPA.";
+"patch_hack.online_check_btn" = "Check";
+"patch_hack.online_checking" = "Checking...";
+"patch_hack.online_updated_msg" = "Downloaded latest update (%@). Tap Patch to apply.";
+"patch_hack.online_uptodate_msg" = "You are already on the latest version.";
+"patch_hack.online_failed_msg" = "Update server unreachable; using local fallback in KNS-Patch / IPA.";

@@ -14,6 +14,9 @@ struct FileReplaceView: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
+    /// When set, app picker lists only this bundle (e.g. KNS RoV TH).
+    var onlyBundleID: String? = nil
+
     // Target state
     @State private var apps: [InstalledApp] = []
     @State private var selectedApp: InstalledApp?
@@ -135,7 +138,7 @@ struct FileReplaceView: View {
 
             if targetPath.isEmpty {
                 NavigationLink(isActive: $showAppPicker) {
-                    FileReplaceAppPicker { app, path in
+                    FileReplaceAppPicker(filterBundleID: onlyBundleID) { app, path in
                         selectTarget(
                             path: path,
                             bundleID: app.bundleID,
@@ -417,9 +420,15 @@ struct FileReplaceView: View {
 
     private func reload() {
         DispatchQueue.global(qos: .userInitiated).async {
-            let loadedApps = AppSaveBackupService.eligibleApps()
+            var loadedApps = AppSaveBackupService.eligibleApps()
+            if let onlyBundleID {
+                loadedApps = loadedApps.filter { $0.bundleID == onlyBundleID }
+            }
             let loadedRecords = FileReplaceService.loadLog()
-            let loadedPresets = FileReplaceService.loadPresets()
+            var loadedPresets = FileReplaceService.loadPresets()
+            if let onlyBundleID {
+                loadedPresets = loadedPresets.filter { $0.bundleID == onlyBundleID }
+            }
             DispatchQueue.main.async {
                 apps = loadedApps
                 records = loadedRecords
@@ -739,6 +748,7 @@ struct FileReplaceAppPicker: View {
     @State private var apps: [InstalledApp] = []
     @State private var hasLoaded = false
 
+    var filterBundleID: String? = nil
     let onPick: (InstalledApp, String) -> Void
 
     var body: some View {
@@ -782,7 +792,10 @@ struct FileReplaceAppPicker: View {
             guard !hasLoaded else { return }
             hasLoaded = true
             DispatchQueue.global(qos: .userInitiated).async {
-                let loaded = AppSaveBackupService.eligibleApps()
+                var loaded = AppSaveBackupService.eligibleApps()
+                if let filterBundleID {
+                    loaded = loaded.filter { $0.bundleID == filterBundleID }
+                }
                 DispatchQueue.main.async {
                     apps = loaded
                 }
@@ -800,12 +813,14 @@ struct FileReplaceDirectoryBrowser: View {
 
     let containerPath: String
     let rootTitle: String
+    var initialFocusAbsolutePath: String? = nil
     let onPick: (String) -> Void
 
     @State private var currentPath: String
     @State private var entries: [Entry] = []
     @State private var isLoading = true
     @State private var navigationStack: [String] = []
+    @State private var focusFileName: String?
 
     struct Entry: Identifiable, Equatable {
         let path: String
@@ -819,12 +834,29 @@ struct FileReplaceDirectoryBrowser: View {
     init(
         containerPath: String,
         rootTitle: String,
+        initialFocusAbsolutePath: String? = nil,
         onPick: @escaping (String) -> Void
     ) {
         self.containerPath = containerPath
         self.rootTitle = rootTitle
+        self.initialFocusAbsolutePath = initialFocusAbsolutePath
         self.onPick = onPick
-        _currentPath = State(initialValue: containerPath)
+        if let focus = initialFocusAbsolutePath,
+           focus.hasPrefix(containerPath) {
+            let parent = (focus as NSString).deletingLastPathComponent
+            let rel = String(focus.dropFirst(containerPath.count))
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let dirRel = (rel as NSString).deletingLastPathComponent
+            let stack = dirRel.isEmpty
+                ? []
+                : dirRel.split(separator: "/").map(String.init)
+            _currentPath = State(initialValue: parent.isEmpty ? containerPath : parent)
+            _navigationStack = State(initialValue: stack)
+            _focusFileName = State(initialValue: (rel as NSString).lastPathComponent)
+        } else {
+            _currentPath = State(initialValue: containerPath)
+            _focusFileName = State(initialValue: nil)
+        }
     }
 
     var body: some View {
@@ -878,6 +910,11 @@ struct FileReplaceDirectoryBrowser: View {
                                 .font(.subheadline)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
+                                .foregroundStyle(
+                                    focusFileName?.caseInsensitiveCompare(entry.name) == .orderedSame
+                                        ? theme.accent
+                                        : .primary
+                                )
                             Spacer()
                             Text(ByteCountFormatter.string(
                                 fromByteCount: entry.sizeBytes, countStyle: .file

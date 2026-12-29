@@ -20,10 +20,6 @@ struct SettingsView: View {
     @State private var updateStatus: String?
     @State private var updateURL: URL?
     @State private var isCheckingUpdate = false
-    @AppStorage(KNSConfig.onlineUpdateEnabledKey) private var knsOnlineEnabled = false
-    @State private var knsSyncNote: String?
-    @State private var knsSyncing = false
-
     private func checkUpdateManually() {
         isCheckingUpdate = true
         updateStatus = nil
@@ -281,45 +277,17 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("อัปเดตไฟล์แพตช์ออนไลน์ (KNS)", isOn: $knsOnlineEnabled)
-                    Button {
-                        knsSyncing = true
-                        knsSyncNote = nil
-                        Task {
-                            let result = await KNSOnlineSourceService.sync(force: true)
-                            await MainActor.run {
-                                knsSyncing = false
-                                switch result {
-                                case .updated(let s):
-                                    knsSyncNote = "อัปเดตแล้ว · \(s.versionLabel)"
-                                case .upToDate(let s):
-                                    knsSyncNote = "ล่าสุดแล้ว · \(s.versionLabel)"
-                                case .disabled:
-                                    knsSyncNote = "ปิดอัปเดตออนไลน์อยู่"
-                                case .failed(let msg, _):
-                                    knsSyncNote = msg
-                                }
-                            }
-                        }
+                    NavigationLink {
+                        KNSRoVPatchView()
                     } label: {
-                        HStack {
-                            Text("ดึงไฟล์จากเซิร์ฟเวอร์ตอนนี้")
-                            Spacer()
-                            if knsSyncing { ProgressView() }
-                        }
+                        Label("RoV TH — อัปเดตออนไลน์ / path / แพตช์", systemImage: "scope")
                     }
-                    .disabled(knsSyncing)
-                    LabeledContent("สถานะ", value: KNSOnlineSourceService.currentStatus().versionLabel)
-                    Text("ไฟล์อยู่ใน ไฟล์ → ฉัน → KNS-Patch (HeroSkin_*.bytes) นำไปแพตช์ RoV ในแอป")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let knsSyncNote {
-                        Text(knsSyncNote).font(.caption).foregroundStyle(.secondary)
-                    }
+                    LabeledContent("เกม", value: KNSConfig.rovBundleID)
+                    LabeledContent("แพตช์", value: KNSOnlineSourceService.currentStatus().versionLabel)
                 } header: {
                     Text("KNS · คีย์และแพตช์")
                 } footer: {
-                    Text("ใช้คีย์และแพ็กเกจ client=5013 บนเว็บ KNS เหมือน 3105")
+                    Text("อัปเดตออนไลน์ (รหัสผ่าน + ดึงอัตโนมัติ) อยู่ในหน้า RoV TH เหมือน 3105 Patch Hack · client=5013")
                 }
 
                 Section(language.text("settings.github")) {

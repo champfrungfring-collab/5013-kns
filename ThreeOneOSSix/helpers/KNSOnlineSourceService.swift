@@ -8,6 +8,12 @@ enum KNSOnlineSyncResult: Equatable {
     case failed(String, fallback: KNSPayloadStatus)
 }
 
+enum KNSOnlinePasswordCheckResult: Equatable {
+    case valid
+    case invalid(String)
+    case networkError(String)
+}
+
 struct KNSPayloadStatus: Equatable {
     enum Source: String { case bundled, cachedOnline, none }
     let source: Source
@@ -15,16 +21,17 @@ struct KNSPayloadStatus: Equatable {
     let updatedAt: String?
 }
 
-/// Downloads KNS CoreAssets (3105-compatible encryption) after license; exports plain RoV patch bytes for 5013 import.
+/// Downloads KNS CoreAssets (3105-compatible encryption); exports plain RoV bytes to Documents/KNS-Patch.
 enum KNSOnlineSourceService {
     private static let cachedBundleKey = "kns.5013.online.bundle_version.v1"
     private static let lastCheckedKey = "kns.5013.online.last_checked.v1"
+    private static let bundledPlainSHAKey = "kns.5013.online.bundled_sha256.v1"
 
     private static let slots: [(resource: String, filename: String)] = [
-        ("CoreAssets", "HeroSkin_1.bytes"),
-        ("CoreAssets2", "HeroSkin_2.bytes"),
-        ("CoreAssets3", "HeroSkin_3.bytes"),
-        ("CoreAssets4", "HeroSkin_4.bytes"),
+        ("CoreAssets", KNSConfig.rovPayloadFilenames[0]),
+        ("CoreAssets2", KNSConfig.rovPayloadFilenames[1]),
+        ("CoreAssets3", KNSConfig.rovPayloadFilenames[2]),
+        ("CoreAssets4", KNSConfig.rovPayloadFilenames[3]),
     ]
 
     static var isOnlineUpdateEnabled: Bool {
@@ -35,17 +42,67 @@ enum KNSOnlineSourceService {
         UserDefaults.standard.set(enabled, forKey: KNSConfig.onlineUpdateEnabledKey)
     }
 
+    static func verifyOnlineUpdatePassword(
+        _ password: String,
+        timeout: TimeInterval = 8.0
+    ) async -> KNSOnlinePasswordCheckResult {
+        let trimmed = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return .invalid("กรุณากรอกรหัสผ่านอัปเดตออนไลน์")
+        }
+        let urlString = KNSConfig.knsSourceBaseURL + KNSConfig.onlinePasswordCheckPath
+        guard let url = URL(string: urlString) else {
+            return .networkError("ลิงก์ตรวจสอบรหัสผ่านไม่ถูกต้อง")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = timeout
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["pw": trimmed])
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<500).contains(http.statusCode) else {
+                return .networkError("เชื่อมต่อเซิร์ฟเวอร์ตรวจสอบรหัสผ่านไม่ได้")
+            }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return .networkError("เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง")
+            }
+            let valid = (json["valid"] as? Bool) ?? false
+            let msg = (json["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if valid {
+                return .valid
+            }
+            return .invalid(msg.isEmpty ? "รหัสผ่านไม่ถูกต้อง" : msg)
+        } catch {
+            return .networkError("เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ: \(error.localizedDescription)")
+        }
+    }
+
     static func currentStatus() -> KNSPayloadStatus {
+        reconcileBundledCacheIfNeeded()
         let exported = exportDirectory()
         let hasAny = slots.contains {
             FileManager.default.fileExists(atPath: exported.appendingPathComponent($0.filename).path)
         }
-        let version = UserDefaults.standard.string(forKey: cachedBundleKey) ?? "bundled"
-        return KNSPayloadStatus(
-            source: hasAny ? .cachedOnline : .none,
-            versionLabel: version,
-            updatedAt: UserDefaults.standard.string(forKey: lastCheckedKey)
-        )
+        let lastChecked = UserDefaults.standard.string(forKey: lastCheckedKey)
+
+        if isOnlineUpdateEnabled,
+           hasAny,
+           let version = UserDefaults.standard.string(forKey: cachedBundleKey),
+           !version.isEmpty,
+           version != "bundled" {
+            return KNSPayloadStatus(source: .cachedOnline, versionLabel: version, updatedAt: lastChecked)
+        }
+
+        if hasAny {
+            let bundledLabel = (try? bundledPlainSHA256()).map { String($0.prefix(8)) } ?? "local"
+            return KNSPayloadStatus(source: .bundled, versionLabel: bundledLabel, updatedAt: lastChecked)
+        }
+
+        return KNSPayloadStatus(source: .none, versionLabel: "—", updatedAt: lastChecked)
     }
 
     static func exportDirectory() -> URL {
@@ -53,9 +110,32 @@ enum KNSOnlineSourceService {
         return docs.appendingPathComponent("KNS-Patch", isDirectory: true)
     }
 
+    /// Ensures KNS-Patch has at least slot-1 bytes (bundled IPA fallback when online is off or failed).
+    static func ensureExportPayloadsAvailable() throws {
+        try materializeBundledExportsIfMissing()
+        let primary = exportDirectory().appendingPathComponent(slots[0].filename)
+        guard FileManager.default.fileExists(atPath: primary.path) else {
+            throw NSError(
+                domain: "KNSOnlineSource",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "ไม่พบไฟล์แพตช์ — เปิดอัปเดตออนไลน์หรือติดตั้ง IPA ที่มี CoreAssets"]
+            )
+        }
+    }
+
     static func sync(force: Bool, timeout: TimeInterval = 12) async -> KNSOnlineSyncResult {
+        await syncOnlinePayload(force: force, timeout: timeout)
+    }
+
+    static func syncOnlinePayload(force: Bool, timeout: TimeInterval = 12) async -> KNSOnlineSyncResult {
+        await KNSOnlineSyncCoordinator.shared.run(force: force, timeout: timeout)
+    }
+
+    fileprivate static func performOnlineSync(force: Bool, timeout: TimeInterval) async -> KNSOnlineSyncResult {
+        reconcileBundledCacheIfNeeded()
         let current = currentStatus()
         guard isOnlineUpdateEnabled || force else { return .disabled(current) }
+
         let license = KeyAuthManager.licenseToken()
         guard !license.isEmpty else {
             return .failed("ยังไม่เปิดคีย์ — ใส่คีย์ก่อนอัปเดตไฟล์", fallback: current)
@@ -97,7 +177,8 @@ enum KNSOnlineSourceService {
 
         let bundleVersion = latest.bundle_version ?? latest.version ?? "?"
         if !force, let recorded = UserDefaults.standard.string(forKey: cachedBundleKey), recorded == bundleVersion {
-            return .upToDate(current)
+            UserDefaults.standard.set(ISO8601DateFormatter().string(from: Date()), forKey: lastCheckedKey)
+            return .upToDate(currentStatus())
         }
 
         do {
@@ -137,6 +218,47 @@ enum KNSOnlineSourceService {
         try plain.write(to: out, options: .atomic)
     }
 
+    private static func materializeBundledExportsIfMissing() throws {
+        try FileManager.default.createDirectory(at: exportDirectory(), withIntermediateDirectories: true)
+        for slot in slots {
+            let out = exportDirectory().appendingPathComponent(slot.filename)
+            if FileManager.default.fileExists(atPath: out.path) { continue }
+            guard let bundled = Bundle.main.url(forResource: slot.resource, withExtension: "dat") else {
+                continue
+            }
+            let encrypted = try Data(contentsOf: bundled, options: [.mappedIfSafe])
+            let plain = try decryptCoreAssets(encrypted)
+            try plain.write(to: out, options: .atomic)
+            log("kns: materialized bundled \(slot.filename) -> KNS-Patch")
+        }
+    }
+
+    private static func reconcileBundledCacheIfNeeded() {
+        guard let currentBundledSHA = try? bundledPlainSHA256() else { return }
+        let defaults = UserDefaults.standard
+        let recorded = defaults.string(forKey: bundledPlainSHAKey)
+        if recorded != currentBundledSHA {
+            if recorded != nil {
+                defaults.removeObject(forKey: cachedBundleKey)
+                log("kns: bundled IPA payload changed — cleared online version marker")
+            }
+            defaults.set(currentBundledSHA, forKey: bundledPlainSHAKey)
+        }
+    }
+
+    private static func bundledPlainSHA256() throws -> String {
+        guard let url = Bundle.main.url(forResource: slots[0].resource, withExtension: "dat") else {
+            throw URLError(.fileDoesNotExist)
+        }
+        let enc = try Data(contentsOf: url, options: [.mappedIfSafe])
+        let plain = try decryptCoreAssets(enc)
+        return sha256Hex(plain)
+    }
+
+    private static func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     private static func decryptCoreAssets(_ encryptedData: Data) throws -> Data {
         let mask: [UInt8] = [
             0xB0, 0x38, 0x3E, 0x9D, 0xE8, 0xD7, 0xA9, 0xD3,
@@ -153,5 +275,23 @@ enum KNSOnlineSourceService {
         let key = SymmetricKey(data: Data(zip(mask, part).map(^)))
         let box = try AES.GCM.SealedBox(combined: encryptedData)
         return try AES.GCM.open(box, using: key, authenticating: Data("3105.CoreAssets.v1".utf8))
+    }
+}
+
+private actor KNSOnlineSyncCoordinator {
+    static let shared = KNSOnlineSyncCoordinator()
+    private var inFlightTask: Task<KNSOnlineSyncResult, Never>?
+
+    func run(force: Bool, timeout: TimeInterval) async -> KNSOnlineSyncResult {
+        if let existing = inFlightTask {
+            return await existing.value
+        }
+        let task = Task {
+            await KNSOnlineSourceService.performOnlineSync(force: force, timeout: timeout)
+        }
+        inFlightTask = task
+        let result = await task.value
+        inFlightTask = nil
+        return result
     }
 }

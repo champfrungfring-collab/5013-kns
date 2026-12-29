@@ -156,6 +156,12 @@
 		5013KNS02 /* KNSConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF2; };
 		5013KNS03 /* KNSOnlineSourceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF3; };
 		5013KNS04 /* KeyAuthGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF4; };
+		5013KNS05 /* KNSTRoVPatchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF5; };
+		5013KNS06 /* KNSRoVPatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF6; };
+		5013KNS07 /* CoreAssets.dat in Resources */ = {isa = PBXBuildFile; fileRef = 5013KNSR1; };
+		5013KNS08 /* CoreAssets2.dat in Resources */ = {isa = PBXBuildFile; fileRef = 5013KNSR2; };
+		5013KNS09 /* CoreAssets3.dat in Resources */ = {isa = PBXBuildFile; fileRef = 5013KNSR3; };
+		5013KNS10 /* CoreAssets4.dat in Resources */ = {isa = PBXBuildFile; fileRef = 5013KNSR4; };
 		3106R200 /* Respring.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3106R100; };
 		3106R201 /* AcknowledgementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3106R101; };
 		3106M200 /* MobileGestaltService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3106M100; };
@@ -348,6 +354,12 @@
 		5013KNSF2 /* KNSConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNSConfig.swift; sourceTree = "<group>"; };
 		5013KNSF3 /* KNSOnlineSourceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNSOnlineSourceService.swift; sourceTree = "<group>"; };
 		5013KNSF4 /* KeyAuthGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyAuthGateView.swift; sourceTree = "<group>"; };
+		5013KNSF5 /* KNSTRoVPatchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNSTRoVPatchService.swift; sourceTree = "<group>"; };
+		5013KNSF6 /* KNSRoVPatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNSRoVPatchView.swift; sourceTree = "<group>"; };
+		5013KNSR1 /* CoreAssets.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = CoreAssets.dat; sourceTree = "<group>"; };
+		5013KNSR2 /* CoreAssets2.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = CoreAssets2.dat; sourceTree = "<group>"; };
+		5013KNSR3 /* CoreAssets3.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = CoreAssets3.dat; sourceTree = "<group>"; };
+		5013KNSR4 /* CoreAssets4.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = CoreAssets4.dat; sourceTree = "<group>"; };
 		3106R100 /* Respring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Respring.swift; sourceTree = "<group>"; };
 		3106R101 /* AcknowledgementsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcknowledgementsView.swift; sourceTree = "<group>"; };
 		3106M100 /* MobileGestaltService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileGestaltService.swift; sourceTree = "<group>"; };
@@ -402,6 +414,10 @@
 				3106W032 /* ThreeOneOSSix.entitlements */,
 				3105A120 /* Localizable.strings */,
 				3105A031 /* Assets.xcassets */,
+				5013KNSR1 /* CoreAssets.dat */,
+				5013KNSR2 /* CoreAssets2.dat */,
+				5013KNSR3 /* CoreAssets3.dat */,
+				5013KNSR4 /* CoreAssets4.dat */,
 			);
 			path = ThreeOneOSSix;
 			sourceTree = "<group>";
@@ -436,6 +452,7 @@
                 5013D002 /* AppDockLayout.swift */,
 				3105A023 /* SettingsView.swift */,
 				5013KNSF4 /* KeyAuthGateView.swift */,
+				5013KNSF6 /* KNSRoVPatchView.swift */,
 				3105A024 /* LogView.swift */,
 				3105A105 /* AppDataBrowserView.swift */,
 				3105A112 /* FileBrowserView.swift */,
@@ -580,6 +597,7 @@
 				5013KNSF1 /* KeyAuthManager.swift */,
 				5013KNSF2 /* KNSConfig.swift */,
 				5013KNSF3 /* KNSOnlineSourceService.swift */,
+				5013KNSF5 /* KNSTRoVPatchService.swift */,
 				3106R100 /* Respring.swift */,
 				3106M100 /* MobileGestaltService.swift */,
 				3106M102 /* KeypadThemeService.swift */,
@@ -669,6 +687,10 @@
 			files = (
 				3105A211,
 				3105A228,
+				5013KNS07,
+				5013KNS08,
+				5013KNS09,
+				5013KNS10,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -855,6 +877,8 @@
 				5013KNS02,
 				5013KNS03,
 				5013KNS04,
+				5013KNS05,
+				5013KNS06,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
