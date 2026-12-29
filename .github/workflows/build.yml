@@ -1,0 +1,166 @@
+name: Build 5013-KNS IPA
+
+on:
+  push:
+    branches: [main, master]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-5013-kns-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/DerivedData
+          key: deriveddata-5013-kns-${{ hashFiles('ThreeOneOSSix.xcodeproj/project.pbxproj', 'ThreeOneOSSix/**/*.swift', 'ThreeOneOSSix/**/*.m', 'ThreeOneOSSix/**/*.c') }}
+          restore-keys: |
+            deriveddata-5013-kns-
+
+      - name: Restore pinned AirLift native library
+        timeout-minutes: 5
+        run: python3 scripts/fetch_airlift.py
+
+      - name: Show Xcode and scheme
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project ThreeOneOSSix.xcodeproj
+
+      - name: Release cleanup policy tests
+        run: |
+          node Tests/verify_release_cleanup.cjs
+          python3 Tests/verify_command_timeout.py
+          python3 Tests/verify_dock_fixture_runner.py
+
+      - name: Policy tests
+        run: |
+          bash Tests/run_policy_tests.sh
+          bash Tests/run_patch_tests.sh
+
+      - name: Compile public update verification
+        run: |
+          cp Tests/verify_update_e2e.swift.txt "$RUNNER_TEMP/update-e2e-main.swift"
+          swiftc -O -parse-as-library -swift-version 5 \
+            ThreeOneOSSix/helpers/AppUpdateChecker.swift "$RUNNER_TEMP/update-e2e-main.swift" \
+            -o "$RUNNER_TEMP/update-e2e"
+
+      - name: Log responsiveness tests
+        timeout-minutes: 3
+        run: python3 Tests/run_log_responsiveness_tests.py
+
+      - name: AirLift pairing and path validation tests
+        timeout-minutes: 3
+        run: python3 Tests/run_airlift_tests.py
+
+      - name: Shared document and scan regression tests
+        timeout-minutes: 3
+        run: python3 Tests/run_external_document_tests.py
+
+      - name: Plain-text editor regression tests
+        timeout-minutes: 3
+        run: python3 Tests/run_text_file_tests.py
+
+      - name: Backup identity and SQLite family regression tests
+        timeout-minutes: 5
+        run: |
+          python3 Tests/run_backup_identity_tests.py
+          python3 Tests/run_sqlite_family_tests.py
+
+      - name: Grant and file-layer regression tests
+        timeout-minutes: 5
+        run: |
+          bash Tests/run_grant_tests.sh
+          python3 Tests/run_native_grant_tests.py
+          python3 Tests/run_file_layer_tests.py
+
+      - name: Build 5013-KNS (Release / iphoneos, unsigned)
+        run: |
+          xcodebuild -project ThreeOneOSSix.xcodeproj -scheme 5013 \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -jobs "$(sysctl -n hw.ncpu)" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify optional AirLift runtime packaging
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/5013.app"
+          RUNTIME="$APP/Frameworks/AirliftRuntime.framework/AirliftRuntime"
+          test -f "$RUNTIME"
+          if xcrun otool -L "$APP/5013" | grep -q AirliftRuntime; then
+            echo "AirLift must be loaded on demand; a linked iOS-18 dependency breaks older systems." >&2
+            exit 1
+          fi
+          xcrun nm -gU "$APP/5013" | grep ' _ALGetGrappaToken$'
+          xcrun nm -gU "$RUNTIME" | grep ' _al_exploit_run$'
+          xcrun nm -gU "$RUNTIME" | grep ' _al_exploit_write_dir$'
+
+      - name: Package unsigned IPA (5013-KNS)
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/5013.app"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+          mkdir Payload
+          cp -R "$APP" Payload/
+          IPA_NAME="5013-KNS-${VERSION}-unsigned.ipa"
+          zip -qry "$IPA_NAME" Payload
+          rm -rf Payload
+          SHA256=$(shasum -a 256 "$IPA_NAME" | awk '{print $1}')
+          echo "$SHA256  $IPA_NAME"
+          echo "IPA=${IPA_NAME}" >> "$GITHUB_ENV"
+          echo "IPA_VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "IPA_BUILD=${BUILD}" >> "$GITHUB_ENV"
+          echo "IPA_SHA256=${SHA256}" >> "$GITHUB_ENV"
+          ls -lh "$IPA_NAME"
+
+      - name: Verify artifact matches source
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/5013.app"
+          SENTINEL="patch.error.unsupported_features"
+          COUNT=$(strings "$APP/5013" | grep -cF "$SENTINEL" || true)
+          if [[ "$COUNT" -lt 1 ]]; then
+            echo "FAIL: release artifact missing source sentinel '$SENTINEL'" >&2
+            exit 1
+          fi
+          echo "artifact sentinel OK (count=$COUNT)"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 5013-KNS-IPA
+          path: "5013-KNS-*-unsigned.ipa"
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.IPA }}
+          generate_release_notes: true
+          body: |
+            ## 5013-KNS v${{ env.IPA_VERSION }} (Build ${{ env.IPA_BUILD }})
+
+            Fork สำหรับ **KNS** (login + ดึง CoreAssets จากเซิร์ฟเวอร์) — client `app=5013` บน KNS_Web
+
+            - **IPA unsigned**: `${{ env.IPA }}`
+            - **SHA-256**: `${{ env.IPA_SHA256 }}`
+            - ติดตั้งผ่าน TrollStore / ลงลายเซ็นเอง
+            - ตั้งค่า KNS URL ใน `ThreeOneOSSix/helpers/KNSConfig.swift` ก่อน build ถ้าเปลี่ยนโฮสต์
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
