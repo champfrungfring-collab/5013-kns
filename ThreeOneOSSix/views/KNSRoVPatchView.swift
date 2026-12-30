@@ -214,9 +214,7 @@ struct KNSRoVPatchView: View {
             onlineStatus = fallback
             if !silent {
                 let detail = message.trimmingCharacters(in: .whitespacesAndNewlines)
-                onlineNote = detail.isEmpty
-                    ? language.text("patch_hack.online_failed_msg")
-                    : "\(language.text("patch_hack.online_failed_msg"))\n\(detail)"
+                onlineNote = detail.isEmpty ? language.text("patch_hack.online_failed_msg") : detail
             }
         }
     }

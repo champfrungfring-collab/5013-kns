@@ -190,7 +190,11 @@ enum KNSOnlineSourceService {
             }
             latest = decoded
         } catch {
-            return .failed(error.localizedDescription, fallback: current)
+            return failedWithBundledRecovery(
+                detail: describeSyncError(error),
+                prefix: "เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ",
+                fallback: current
+            )
         }
 
         let bundleVersion = latest.bundle_version ?? latest.version ?? "?"
@@ -214,7 +218,11 @@ enum KNSOnlineSourceService {
                 return .failed("ไม่มีลิงก์ไฟล์จากเซิร์ฟเวอร์", fallback: current)
             }
         } catch {
-            return .failed(error.localizedDescription, fallback: current)
+            return failedWithBundledRecovery(
+                detail: describeSyncError(error),
+                prefix: "ดาวน์โหลดหรือถอดรหัสไฟล์จากเซิร์ฟเวอร์ไม่สำเร็จ",
+                fallback: current
+            )
         }
 
         UserDefaults.standard.set(bundleVersion, forKey: cachedBundleKey)
@@ -284,6 +292,36 @@ enum KNSOnlineSourceService {
 
     private static func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func describeSyncError(_ error: Error) -> String {
+        if let urlError = error as? URLError {
+            return urlError.localizedDescription
+        }
+        if let ck = error as? CryptoKitError, ck == .authenticationFailure {
+            return "ไฟล์ CoreAssets ไม่ตรงรุ่น (AAD 5013) — มักเป็น CoreAssets ของ 3105 บนแพ็กเกจ 5013 หรือ IPA เก่าก่อนแยก client"
+        }
+        let text = error.localizedDescription
+        if text.contains("authentication") || text.contains("CryptoKitError error 3") {
+            return "ไฟล์ CoreAssets ไม่ตรงรุ่น (AAD 5013) — ให้แอดมิน sync CoreAssets client 5013 ขึ้น knstest หรือติดตั้ง IPA 5013 ล่าสุด"
+        }
+        return text
+    }
+
+    private static func failedWithBundledRecovery(
+        detail: String,
+        prefix: String,
+        fallback: KNSPayloadStatus
+    ) -> KNSOnlineSyncResult {
+        if let recovered = try? materializeBundledExportsIfMissing() {
+            _ = recovered
+            let status = currentStatus()
+            if status.source != .none {
+                let message = "\(prefix): \(detail)\nใช้ไฟล์แพตช์จาก IPA แทน — แก้ไฟล์บนเซิร์ฟเวอร์แล้วกด Check อีกครั้ง"
+                return .failed(message, fallback: status)
+            }
+        }
+        return .failed("\(prefix): \(detail)", fallback: fallback)
     }
 
     private static func decryptCoreAssets(_ encryptedData: Data) throws -> Data {
