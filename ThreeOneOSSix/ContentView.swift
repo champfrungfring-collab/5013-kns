@@ -218,11 +218,16 @@ private struct TabBarMinimizeOnScrollModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        // tabBarMinimizeBehavior is iOS 26 SDK (Xcode 26+). GitHub IPA builds use Xcode 16.4.
+        #if KNS_IOS26_SDK
         if #available(iOS 26.0, *) {
             content.tabBarMinimizeBehavior(reduceMotion ? .never : .onScrollDown)
         } else {
             content
         }
+        #else
+        content
+        #endif
     }
 }
 

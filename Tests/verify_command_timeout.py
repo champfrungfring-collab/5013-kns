@@ -106,6 +106,10 @@ class CommandTimeoutTests(unittest.TestCase):
             try:
                 result = self.run_watchdog("1", leader_code, str(leader_file), str(child_file), child_code)
                 self.assertEqual(result.returncode, 124, result.stderr)
+                for _ in range(100):
+                    if child_file.exists():
+                        break
+                    time.sleep(0.05)
                 self.assertTrue(child_file.exists(), "Descendant fixture did not start")
                 self.assertIsNone(sentinel.poll(), "Watchdog killed an unrelated process")
                 self.assert_process_stopped(int(child_file.read_text()))
