@@ -18,8 +18,10 @@ on:
 permissions:
   contents: write
 
+# Do not share one group across push + workflow_dispatch — a push validate run was
+# cancelling in-flight IPA builds (same ref, cancel-in-progress on push).
 concurrency:
-  group: build-5013-kns-${{ github.ref }}
+  group: build-5013-kns-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
