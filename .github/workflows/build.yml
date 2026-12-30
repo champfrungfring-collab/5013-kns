@@ -43,10 +43,13 @@ jobs:
       always()
       && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
       && (needs.validate.result == 'success' || needs.validate.result == 'skipped')
-    # macos-15-intel pool often fails "not acquired by Runner"; Apple Silicon pool is more reliable.
-    runs-on: macos-15
-    timeout-minutes: 90
+    # arm64 + intel 15.x pools often hit "not acquired"; macos-14 + longer timeout survives queue spikes.
+    runs-on: macos-14
+    timeout-minutes: 180
     steps:
+      - name: Runner pool
+        run: echo "pool=macos-14 run_id=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+
       - uses: actions/checkout@v4
 
       # Pin Xcode 16.4 (iOS 18.5 device SDK). Avoid latest-stable on macos-26 images.
