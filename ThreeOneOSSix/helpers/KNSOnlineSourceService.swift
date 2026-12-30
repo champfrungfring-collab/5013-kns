@@ -21,7 +21,7 @@ struct KNSPayloadStatus: Equatable {
     let updatedAt: String?
 }
 
-/// Downloads KNS CoreAssets (3105-compatible encryption); exports plain RoV bytes to Documents/KNS-Patch.
+/// Downloads KNS CoreAssets (5013 AAD); exports plain RoV bytes to Documents/KNS-Patch.
 enum KNSOnlineSourceService {
     private static let cachedBundleKey = "kns.5013.online.bundle_version.v1"
     private static let lastCheckedKey = "kns.5013.online.last_checked.v1"
@@ -301,7 +301,7 @@ enum KNSOnlineSourceService {
         ]
         let key = SymmetricKey(data: Data(zip(mask, part).map(^)))
         let box = try AES.GCM.SealedBox(combined: encryptedData)
-        return try AES.GCM.open(box, using: key, authenticating: Data("3105.CoreAssets.v1".utf8))
+        return try AES.GCM.open(box, using: key, authenticating: Data(KNSConfig.coreAssetsAAD.utf8))
     }
 }
 

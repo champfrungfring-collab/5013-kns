@@ -1,9 +1,11 @@
 import Foundation
 
-/// KNS license + online patch payloads (same backend as 3105).
+/// KNS license + online patch payloads (client 5013 — not shared with 3105 blobs).
 enum KNSConfig {
     static let knsSourceBaseURL = "https://knstest.knsx.xyz"
     static let clientAppQuery = "5013"
+    /// AES-GCM AAD for CoreAssets in this IPA (pack via AOV_IFix_ESP_Tool pack_5013.py).
+    static let coreAssetsAAD = "5013.CoreAssets.v1"
     static let returnURLScheme = "threeoneossix"
     static let onlineLatestPath = "/api/source/latest"
     static let onlinePasswordCheckPath = "/api/check-online-pw"
