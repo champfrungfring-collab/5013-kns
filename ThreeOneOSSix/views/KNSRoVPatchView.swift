@@ -210,10 +210,13 @@ struct KNSRoVPatchView: View {
             }
         case .disabled(let status):
             onlineStatus = status
-        case .failed(_, let fallback):
+        case .failed(let message, let fallback):
             onlineStatus = fallback
             if !silent {
-                onlineNote = language.text("patch_hack.online_failed_msg")
+                let detail = message.trimmingCharacters(in: .whitespacesAndNewlines)
+                onlineNote = detail.isEmpty
+                    ? language.text("patch_hack.online_failed_msg")
+                    : "\(language.text("patch_hack.online_failed_msg"))\n\(detail)"
             }
         }
     }

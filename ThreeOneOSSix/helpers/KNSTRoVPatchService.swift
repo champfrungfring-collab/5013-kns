@@ -13,13 +13,30 @@ struct KNSTRoVInspection: Equatable {
     let hits: [KNSTRoVPathHit]
 }
 
-enum KNSTRoVPatchError: Error {
+enum KNSTRoVPatchError: LocalizedError {
     case gameNotInstalled
     case exportMissing(String)
     case payloadTargetNotFound(String)
     case noBackupFound
     case patchEngine(PatchPackageError)
     case unexpected(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .gameNotInstalled:
+            return "ไม่พบ RoV TH (com.garena.game.kgth) ในเครื่อง"
+        case .exportMissing(let names):
+            return "ไม่มีไฟล์แพตช์ใน KNS-Patch: \(names) — ติดตั้ง IPA ที่มี CoreAssets หรือเปิดออนไลน์ให้ดึงสำเร็จก่อน"
+        case .payloadTargetNotFound(let names):
+            return "หา \(names) ในเกมไม่เจอตอนใส่แพตช์ — กดดึง path ใหม่ หรือเปิดเกมแล้วลองอีกครั้ง"
+        case .noBackupFound:
+            return "ไม่มี backup สำหรับคืนค่า"
+        case .patchEngine(let error):
+            return error.localizedDescription
+        case .unexpected(let msg):
+            return msg
+        }
+    }
 }
 
 /// RoV TH patch apply — single target `com.garena.game.kgth`, same path scan as 3105 AOVPatchService.
@@ -115,6 +132,13 @@ enum KNSTRoVPatchService {
         }
 
         guard !rules.isEmpty else {
+            let exportDir = KNSOnlineSourceService.exportDirectory()
+            let missingExports = KNSConfig.rovPayloadFilenames.filter {
+                !FileManager.default.fileExists(atPath: exportDir.appendingPathComponent($0).path)
+            }
+            if !missingExports.isEmpty {
+                throw KNSTRoVPatchError.exportMissing(missingExports.joined(separator: ", "))
+            }
             throw KNSTRoVPatchError.payloadTargetNotFound(KNSConfig.rovPayloadFilenames.joined(separator: ", "))
         }
 
