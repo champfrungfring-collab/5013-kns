@@ -20,6 +20,7 @@ struct SettingsView: View {
     @State private var updateStatus: String?
     @State private var updateURL: URL?
     @State private var isCheckingUpdate = false
+    @State private var knsPatchVersionLabel = KNSOnlineSourceService.lightweightPatchVersionLabel()
     private func checkUpdateManually() {
         isCheckingUpdate = true
         updateStatus = nil
@@ -283,7 +284,7 @@ struct SettingsView: View {
                         Label("RoV TH — อัปเดตออนไลน์ / path / แพตช์", systemImage: "scope")
                     }
                     LabeledContent("เกม", value: KNSConfig.rovBundleID)
-                    LabeledContent("แพตช์", value: KNSOnlineSourceService.currentStatus().versionLabel)
+                    LabeledContent("แพตช์", value: knsPatchVersionLabel)
                 } header: {
                     Text("KNS · คีย์และแพตช์")
                 } footer: {
@@ -312,6 +313,12 @@ struct SettingsView: View {
             .tint(theme.accent)
             .navigationTitle(language.text("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                let label = await Task.detached(priority: .utility) {
+                    KNSOnlineSourceService.currentStatus().versionLabel
+                }.value
+                knsPatchVersionLabel = label
+            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     RespringButton {

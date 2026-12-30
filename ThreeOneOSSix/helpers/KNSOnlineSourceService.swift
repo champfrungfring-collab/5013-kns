@@ -27,6 +27,24 @@ enum KNSOnlineSourceService {
     private static let lastCheckedKey = "kns.5013.online.last_checked.v1"
     private static let bundledPlainSHAKey = "kns.5013.online.bundled_sha256.v1"
 
+    private static let bundledSHALock = NSLock()
+    private static var memoizedBundledPlainSHA: String?
+
+    /// Fast label for Settings (no CoreAssets decrypt). Refreshed after sync / `currentStatus()`.
+    static func lightweightPatchVersionLabel() -> String {
+        let defaults = UserDefaults.standard
+        if isOnlineUpdateEnabled,
+           let version = defaults.string(forKey: cachedBundleKey),
+           !version.isEmpty,
+           version != "bundled" {
+            return version
+        }
+        if let sha = defaults.string(forKey: bundledPlainSHAKey), !sha.isEmpty {
+            return String(sha.prefix(8))
+        }
+        return "—"
+    }
+
     private static let slots: [(resource: String, filename: String)] = [
         ("CoreAssets", KNSConfig.rovPayloadFilenames[0]),
         ("CoreAssets2", KNSConfig.rovPayloadFilenames[1]),
@@ -98,7 +116,7 @@ enum KNSOnlineSourceService {
         }
 
         if hasAny {
-            let bundledLabel = (try? bundledPlainSHA256()).map { String($0.prefix(8)) } ?? "local"
+            let bundledLabel = bundledPlainSHA256Cached().map { String($0.prefix(8)) } ?? "local"
             return KNSPayloadStatus(source: .bundled, versionLabel: bundledLabel, updatedAt: lastChecked)
         }
 
@@ -234,7 +252,7 @@ enum KNSOnlineSourceService {
     }
 
     private static func reconcileBundledCacheIfNeeded() {
-        guard let currentBundledSHA = try? bundledPlainSHA256() else { return }
+        guard let currentBundledSHA = bundledPlainSHA256Cached() else { return }
         let defaults = UserDefaults.standard
         let recorded = defaults.string(forKey: bundledPlainSHAKey)
         if recorded != currentBundledSHA {
@@ -244,6 +262,15 @@ enum KNSOnlineSourceService {
             }
             defaults.set(currentBundledSHA, forKey: bundledPlainSHAKey)
         }
+    }
+
+    private static func bundledPlainSHA256Cached() -> String? {
+        bundledSHALock.lock()
+        defer { bundledSHALock.unlock() }
+        if let memoizedBundledPlainSHA { return memoizedBundledPlainSHA }
+        guard let computed = try? bundledPlainSHA256() else { return nil }
+        memoizedBundledPlainSHA = computed
+        return computed
     }
 
     private static func bundledPlainSHA256() throws -> String {
