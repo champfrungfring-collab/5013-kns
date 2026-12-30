@@ -11,6 +11,7 @@ final class KeyAuthManager: ObservableObject {
     private static let savedRealUDIDName = "kns.license.realudid.v1"
     private static let savedUDIDSessionName = "kns.license.udid.sid.v1"
     private static let savedTokenName = "kns.license.token.v1"
+    private static let savedExpireName = "kns.license.expire.v1"
     private static let keychainService = "kns.license"
 
     nonisolated static func boundUDID() -> String {
@@ -57,7 +58,23 @@ final class KeyAuthManager: ObservableObject {
     private var markerPollTask: Task<Void, Never>?
     private var freshUDIDThisLaunch = false
 
+    func restoreSessionFromKeychainIfNeeded() {
+        guard !isAuthorized else { return }
+        let token = Self.licenseToken()
+        let savedKey = loadSavedKey()
+        guard !token.isEmpty, !savedKey.isEmpty else { return }
+        deviceKey = savedKey
+        keyInput = savedKey
+        keyExpire = readKeychain(Self.savedExpireName) ?? ""
+        refreshDeviceID()
+        isAuthorized = true
+        hasStarted = true
+        statusText = "เปิดใช้คีย์จากเครื่องแล้ว"
+        revalidateLicense()
+    }
+
     func startVerificationIfNeeded() {
+        restoreSessionFromKeychainIfNeeded()
         guard !hasStarted, !isAuthorized else { return }
         hasStarted = true
         refreshDeviceID()
@@ -103,9 +120,15 @@ final class KeyAuthManager: ObservableObject {
             statusText = "ที่อยู่ลิงก์โปรไฟล์ UDID ไม่ถูกต้อง"
             return
         }
-        statusText = "กดอนุญาต แล้วไปที่ การตั้งค่า > ทั่วไป > การจัดการ VPN และอุปกรณ์ เพื่อติดตั้งโปรไฟล์ KOENIGSEGG-KNS UDID"
+        statusText = "ดาวน์โหลดโปรไฟล์จากหน้าเว็บ แล้วติดตั้งเองใน การตั้งค่า > ทั่วไป > การจัดการ VPN และอุปกรณ์ (ไม่กดติดตั้งจากหน้าป๊อปอัป)"
         UIApplication.shared.open(url)
         startMarkerPolling()
+    }
+
+    func openVPNDeviceManagement() {
+        if let url = URL(string: "App-Prefs:root=General&path=ManagedConfigurationList") {
+            UIApplication.shared.open(url)
+        }
     }
 
     func refreshUDIDIfNeeded() {
@@ -355,6 +378,9 @@ final class KeyAuthManager: ObservableObject {
         deviceKey = key
         keyInput = key
         keyExpire = expireAt
+        if !expireAt.isEmpty {
+            writeKeychain(Self.savedExpireName, expireAt)
+        }
         isAuthorized = !token.isEmpty
         if token.isEmpty {
             statusText = "เซิร์ฟเวอร์ไม่ได้ออกสิทธิ์ให้เครื่องนี้"
@@ -495,6 +521,7 @@ final class KeyAuthManager: ObservableObject {
     private func clearSavedKey() {
         deleteKeychain(Self.savedKeyName)
         deleteKeychain(Self.savedTokenName)
+        deleteKeychain(Self.savedExpireName)
         UserDefaults.standard.removeObject(forKey: Self.savedKeyName)
     }
 

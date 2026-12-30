@@ -20,7 +20,6 @@ struct SettingsView: View {
     @State private var updateStatus: String?
     @State private var updateURL: URL?
     @State private var isCheckingUpdate = false
-    @State private var knsPatchVersionLabel = KNSOnlineSourceService.lightweightPatchVersionLabel()
     private func checkUpdateManually() {
         isCheckingUpdate = true
         updateStatus = nil
@@ -55,7 +54,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        AppNavigationView {
+        NavigationStack {
             Form {
                 Section {
                     HStack(alignment: .center, spacing: 16) {
@@ -277,20 +276,6 @@ struct SettingsView: View {
                     Text(language.text("settings.supported_versions_footer"))
                 }
 
-                Section {
-                    NavigationLink {
-                        KNSRoVPatchView()
-                    } label: {
-                        Label("RoV TH — อัปเดตออนไลน์ / path / แพตช์", systemImage: "scope")
-                    }
-                    LabeledContent("เกม", value: KNSConfig.rovBundleID)
-                    LabeledContent("แพตช์", value: knsPatchVersionLabel)
-                } header: {
-                    Text("KNS · คีย์และแพตช์")
-                } footer: {
-                    Text("อัปเดตออนไลน์ (รหัสผ่าน + ดึงอัตโนมัติ) อยู่ในหน้า RoV TH เหมือน 3105 Patch Hack · client=5013")
-                }
-
                 Section(language.text("settings.github")) {
                     if let destination = URL(string: "https://github.com/quangbaong") {
                         Link(destination: destination) {
@@ -308,15 +293,11 @@ struct SettingsView: View {
             .appScrollContentBackgroundHidden()
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
-            .background { LiquidGlassBackdrop() }
+            .background(theme.canvasBackground)
             .environment(\.appTheme, themeManager.palette)
             .tint(theme.accent)
             .navigationTitle(language.text("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                KNSOnlineSourceService.warmBundledMetadataIfNeeded()
-                knsPatchVersionLabel = KNSOnlineSourceService.lightweightPatchVersionLabel()
-            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     RespringButton {

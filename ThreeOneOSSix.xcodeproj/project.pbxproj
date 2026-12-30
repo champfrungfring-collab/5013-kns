@@ -158,6 +158,7 @@
 		5013KNS04 /* KeyAuthGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF4; };
 		5013KNS05 /* KNSTRoVPatchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF5; };
 		5013KNS06 /* KNSRoVPatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF6; };
+		5013KNS11 /* KNSPatchHackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5013KNSF7; };
 		5013KNS07 /* CoreAssets.dat in Resources */ = {isa = PBXBuildFile; fileRef = 5013KNSR1; };
 		5013KNS08 /* CoreAssets2.dat in Resources */ = {isa = PBXBuildFile; fileRef = 5013KNSR2; };
 		5013KNS09 /* CoreAssets3.dat in Resources */ = {isa = PBXBuildFile; fileRef = 5013KNSR3; };
@@ -356,6 +357,7 @@
 		5013KNSF4 /* KeyAuthGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyAuthGateView.swift; sourceTree = "<group>"; };
 		5013KNSF5 /* KNSTRoVPatchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNSTRoVPatchService.swift; sourceTree = "<group>"; };
 		5013KNSF6 /* KNSRoVPatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNSRoVPatchView.swift; sourceTree = "<group>"; };
+		5013KNSF7 /* KNSPatchHackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNSPatchHackView.swift; sourceTree = "<group>"; };
 		5013KNSR1 /* CoreAssets.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = CoreAssets.dat; sourceTree = "<group>"; };
 		5013KNSR2 /* CoreAssets2.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = CoreAssets2.dat; sourceTree = "<group>"; };
 		5013KNSR3 /* CoreAssets3.dat */ = {isa = PBXFileReference; lastKnownFileType = file; path = CoreAssets3.dat; sourceTree = "<group>"; };
@@ -453,6 +455,7 @@
 				3105A023 /* SettingsView.swift */,
 				5013KNSF4 /* KeyAuthGateView.swift */,
 				5013KNSF6 /* KNSRoVPatchView.swift */,
+				5013KNSF7 /* KNSPatchHackView.swift */,
 				3105A024 /* LogView.swift */,
 				3105A105 /* AppDataBrowserView.swift */,
 				3105A112 /* FileBrowserView.swift */,
@@ -879,6 +882,7 @@
 				5013KNS04,
 				5013KNS05,
 				5013KNS06,
+				5013KNS11,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

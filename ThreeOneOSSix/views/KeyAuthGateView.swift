@@ -184,6 +184,17 @@ struct KeyAuthGateView: View {
                 .padding(.horizontal, 20)
                 .frame(maxWidth: 460)
 
+                if keyAuth.needsProfileInstall || (!keyAuth.hasRealUDID && !keyAuth.deviceUDID.isEmpty) {
+                    Button {
+                        keyAuth.openVPNDeviceManagement()
+                    } label: {
+                        Text("เปิด การจัดการ VPN และอุปกรณ์")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color(red: 0.545, green: 0.635, blue: 0.588))
+                    }
+                    .padding(.bottom, 4)
+                }
+
                 Spacer()
 
                 Text("https://t.me/koenigseggadmin")

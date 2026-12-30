@@ -1,68 +1,30 @@
 import SwiftUI
 import UIKit
 
+private enum UtilitySheet: String, Identifiable {
+    case files, hub, settings, logs
+    var id: String { rawValue }
+}
+
 struct ContentView: View {
     @Environment(\.appLanguage) private var language
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var patchDraftCoordinator: PatchDraftCoordinator
     @EnvironmentObject private var patchStore: PatchProjectStore
     @EnvironmentObject private var repositoryStore: PackageRepositoryStore
-    @State private var tabNavigation: AppTabNavigationState
-    @State private var showSettings = false
-    @State private var showLogs = false
-    @State private var showAppGroupAlert = false
     @StateObject private var scanCoordinator = ScanCoordinator()
+    @State private var activeUtility: UtilitySheet?
+    @State private var tabNavigation = AppTabNavigationState()
+    @State private var showAppGroupAlert = false
     @EnvironmentObject private var appState: AppState
 
-    init() {
-#if targetEnvironment(simulator)
-        let arguments = ProcessInfo.processInfo.arguments
-        let initialTab: Int
-        if arguments.contains("--simulate-new-tab")
-            || arguments.contains("--simulate-sources-tab")
-            || arguments.contains("--simulate-installed-tab")
-            || arguments.contains("--simulate-patch-tab")
-            || arguments.contains("--simulate-features-tab") {
-            initialTab = 0
-        } else if arguments.contains("--simulate-files-tab") {
-            initialTab = 4
-        } else if arguments.contains("--simulate-search-tab") {
-            initialTab = 5
-        } else if arguments.contains("--simulate-cleaner-tab") {
-            initialTab = 6
-        } else if arguments.contains("--simulate-wallpaper-tab") {
-            initialTab = 7
-        } else {
-            initialTab = 0
-        }
-        _tabNavigation = State(initialValue: AppTabNavigationState(selectedTab: initialTab))
-        _showSettings = State(
-            initialValue: arguments.contains("--simulate-settings")
-        )
-#else
-        _tabNavigation = State(initialValue: AppTabNavigationState())
-#endif
-    }
-
     var body: some View {
-        Group {
-            if horizontalSizeClass == .regular {
-                regularLayout
-            } else {
-                compactLayout
-            }
-        }
-        .tint(AppTheme.accent)
-        .imageScale(.small)
-        .onChange(of: patchDraftCoordinator.request?.id) { requestID in
-            if requestID != nil { tabNavigation.select(AppSection.installed.rawValue) }
-        }
-        .onChange(of: patchDraftCoordinator.importRequest?.id) { requestID in
-            if requestID != nil { tabNavigation.select(AppSection.installed.rawValue) }
-        }
+        KNSPatchHackView(
+            onOpenFiles: { activeUtility = .files },
+            onOpenHub: { activeUtility = .hub },
+            onOpenSettings: { activeUtility = .settings },
+            onOpenLogs: { activeUtility = .logs }
+        )
         .onAppear {
-            tabNavigation.reconcileSelection(with: featureVisibility)
             KNSOnlineSourceService.warmBundledMetadataIfNeeded()
 #if !targetEnvironment(simulator)
             if SandboxAccess.needsWorseQuery, SandboxAccess.appGroup == nil {
@@ -75,18 +37,25 @@ struct ContentView: View {
         } message: {
             Text(language.text("appgroup.message"))
         }
+        .sheet(item: $activeUtility) { sheet in
+            switch sheet {
+            case .files:
+                AppDataBrowserView(
+                    tabSession: .constant(FilesTabSession()),
+                    onOpenSettings: { activeUtility = .settings },
+                    onOpenLogs: { activeUtility = .logs }
+                )
+            case .hub:
+                ThreeOneOSSixHubView(tabNavigation: $tabNavigation)
+            case .settings:
+                NavigationStack { SettingsView() }
+            case .logs:
+                LogView()
+            }
+        }
         .environmentObject(scanCoordinator)
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-        }
-        .sheet(isPresented: $showLogs) { LogView() }
-        .sheet(isPresented: $scanCoordinator.isPresented) {
-            ScanProgressSheet()
-                .environmentObject(scanCoordinator)
-                .environment(\.appLanguage, language)
-        }
         .overlay(alignment: .bottom) {
-            if scanCoordinator.isRunning && !scanCoordinator.isPresented {
+            if scanCoordinator.isRunning {
                 ScanRunningBanner()
                     .environmentObject(scanCoordinator)
                     .environment(\.appLanguage, language)
@@ -94,159 +63,63 @@ struct ContentView: View {
         }
         .patchStorePresentation(patchStore)
         .repositoryStorePresentation(repositoryStore, patchStore: patchStore)
-    }
-
-    private var compactLayout: some View {
-        TabView(selection: tabSelection) {
-            ForEach(featureVisibility.visibleSections) { section in
-                sectionContent(section)
-                    .tabItem {
-                        CompactTabLabel(
-                            title: language.text(section.titleKey),
-                            systemImage: section.systemImage
-                        )
-                    }
-                    .tag(section.rawValue)
-            }
-        }
-        .modifier(TabBarMinimizeOnScrollModifier(reduceMotion: reduceMotion))
-    }
-
-    private var regularLayout: some View {
-        NavigationSplitView {
-            List {
-                ForEach(featureVisibility.visibleSections) { section in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            tabNavigation.select(section.rawValue)
-                        }
-                    } label: {
-                        Label(language.text(section.titleKey), systemImage: section.systemImage)
-                            .fontWeight(section.rawValue == tabNavigation.selectedTab ? .semibold : .regular)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(
-                        section.rawValue == tabNavigation.selectedTab
-                            ? AppTheme.accent.opacity(0.14)
-                            : Color.clear
-                    )
-                    .accessibilityAddTraits(
-                        section.rawValue == tabNavigation.selectedTab ? .isSelected : []
-                    )
-                }
-            }
-            .navigationTitle("5013")
-            .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 300)
-        } detail: {
-            sectionContent(selectedVisibleSection)
-                .id(selectedVisibleSection.rawValue)
-        }
-        .navigationSplitViewStyle(.balanced)
-    }
-
-    @ViewBuilder
-    private func sectionContent(_ section: AppSection) -> some View {
-        switch section {
-        case .home:
-            FeatureHubView(onOpenSettings: openSettings, onOpenLogs: openLogs)
-        case .new:
-            RepositoryNewView(onOpenSettings: openSettings, onOpenLogs: openLogs)
-        case .sources:
-            RepositorySourcesView(onOpenSettings: openSettings, onOpenLogs: openLogs)
-        case .installed:
-            PatchProjectsView(onOpenSettings: openSettings, onOpenLogs: openLogs)
-        case .files:
-            AppDataBrowserView(
-                tabSession: filesTabSession,
-                onOpenSettings: openSettings,
-                onOpenLogs: openLogs
-            )
-        case .search:
-            RepositorySearchView(onOpenSettings: openSettings, onOpenLogs: openLogs)
-        case .cleaner:
-            CleanerView(onOpenSettings: openSettings)
-        case .backup:
-            BackupTabView()
-        case .wallpapers:
-            WallpaperLabView(onOpenSettings: openSettings, onOpenLogs: openLogs)
+        .onChange(of: patchDraftCoordinator.request?.id) { id in
+            if id != nil { activeUtility = .hub }
         }
     }
+}
 
-    private var tabSelection: Binding<Int> {
-        Binding(
-            get: { tabNavigation.selectedTab },
-            set: { tabNavigation.select($0) }
-        )
-    }
-
-    private var filesTabSession: Binding<FilesTabSession> {
-        Binding(
-            get: { tabNavigation.filesTabs },
-            set: { tabNavigation.setFilesTabs($0) }
-        )
-    }
+/// Full 5013 tools (เดิมอยู่ในแท็บ) — เปิดจากเมนูบนหน้า RoV.
+struct ThreeOneOSSixHubView: View {
+    @Environment(\.appLanguage) private var language
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Binding var tabNavigation: AppTabNavigationState
+    @Environment(\.dismiss) private var dismiss
 
     private var featureVisibility: FeatureVisibility {
         FeatureVisibility(
             selectedSections: [.home, .files, .search, .cleaner, .wallpapers],
-            wallpapersSupported: WallpaperFeatureSupportPolicy.isSupported(
-                major: AppInfo.versionTuple.major
-            ),
+            wallpapersSupported: WallpaperFeatureSupportPolicy.isSupported(major: AppInfo.versionTuple.major),
             developerModeEnabled: true
         )
     }
 
-    private var selectedVisibleSection: AppSection {
-        let selected = AppSection(rawValue: tabNavigation.selectedTab)
-        return selected.flatMap {
-            featureVisibility.isVisible($0) ? $0 : nil
-        } ?? .home
-    }
-
-    private func openSettings() {
-        showSettings = true
-    }
-
-    private func openLogs() {
-        showLogs = true
-    }
-}
-
-private struct TabBarMinimizeOnScrollModifier: ViewModifier {
-    let reduceMotion: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        // tabBarMinimizeBehavior is iOS 26 SDK (Xcode 26+). GitHub IPA builds use Xcode 16.4.
-        #if KNS_IOS26_SDK
-        if #available(iOS 26.0, *) {
-            content.tabBarMinimizeBehavior(reduceMotion ? .never : .onScrollDown)
-        } else {
-            content
-        }
-        #else
-        content
-        #endif
-    }
-}
-
-private struct CompactTabLabel: View {
-    let title: String
-    let systemImage: String
-
-    @ViewBuilder
     var body: some View {
-        if let image = UIImage(
-            systemName: systemImage,
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
-        )?.withRenderingMode(.alwaysTemplate) {
-            Image(uiImage: image)
-        } else {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .medium))
+        NavigationStack {
+            TabView(selection: Binding(
+                get: { tabNavigation.selectedTab },
+                set: { tabNavigation.select($0) }
+            )) {
+                FeatureHubView(
+                    onOpenSettings: { },
+                    onOpenLogs: { }
+                )
+                .tabItem { Label(language.text(AppSection.home.titleKey), systemImage: AppSection.home.systemImage) }
+                .tag(AppSection.home.rawValue)
+
+                AppDataBrowserView(tabSession: .constant(FilesTabSession()))
+                .tabItem { Label(language.text(AppSection.files.titleKey), systemImage: AppSection.files.systemImage) }
+                .tag(AppSection.files.rawValue)
+
+                RepositorySearchView(onOpenSettings: { }, onOpenLogs: { })
+                .tabItem { Label(language.text(AppSection.search.titleKey), systemImage: AppSection.search.systemImage) }
+                .tag(AppSection.search.rawValue)
+
+                CleanerView(onOpenSettings: { })
+                .tabItem { Label(language.text(AppSection.cleaner.titleKey), systemImage: AppSection.cleaner.systemImage) }
+                .tag(AppSection.cleaner.rawValue)
+
+                BackupTabView()
+                .tabItem { Label(language.text(AppSection.backup.titleKey), systemImage: AppSection.backup.systemImage) }
+                .tag(AppSection.backup.rawValue)
+            }
+            .navigationTitle("5013")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(language.text("common.done")) { dismiss() }
+                }
+            }
         }
-        Text(title)
     }
 }
