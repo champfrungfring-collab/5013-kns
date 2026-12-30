@@ -63,6 +63,7 @@ struct ContentView: View {
         }
         .onAppear {
             tabNavigation.reconcileSelection(with: featureVisibility)
+            KNSOnlineSourceService.warmBundledMetadataIfNeeded()
 #if !targetEnvironment(simulator)
             if SandboxAccess.needsWorseQuery, SandboxAccess.appGroup == nil {
                 showAppGroupAlert = true

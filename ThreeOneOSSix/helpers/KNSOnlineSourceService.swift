@@ -26,9 +26,12 @@ enum KNSOnlineSourceService {
     private static let cachedBundleKey = "kns.5013.online.bundle_version.v1"
     private static let lastCheckedKey = "kns.5013.online.last_checked.v1"
     private static let bundledPlainSHAKey = "kns.5013.online.bundled_sha256.v1"
+    private static let exportPlainSHAKey = "kns.5013.export_plain_sha8.v1"
+    private static let bundledResourceTokenKey = "kns.5013.bundled_resource_token.v1"
 
     private static let bundledSHALock = NSLock()
     private static var memoizedBundledPlainSHA: String?
+    private static var warmMetadataTask: Task<Void, Never>?
 
     /// Fast label for Settings (no CoreAssets decrypt). Refreshed after sync / `currentStatus()`.
     static func lightweightPatchVersionLabel() -> String {
@@ -39,10 +42,26 @@ enum KNSOnlineSourceService {
            version != "bundled" {
             return version
         }
+        if let export = defaults.string(forKey: exportPlainSHAKey), !export.isEmpty {
+            return export
+        }
         if let sha = defaults.string(forKey: bundledPlainSHAKey), !sha.isEmpty {
             return String(sha.prefix(8))
         }
         return "—"
+    }
+
+    /// Decrypt/hash bundled CoreAssets off the main thread (Settings gear, first RoV open).
+    static func warmBundledMetadataIfNeeded() {
+        bundledSHALock.lock()
+        if warmMetadataTask != nil {
+            bundledSHALock.unlock()
+            return
+        }
+        warmMetadataTask = Task.detached(priority: .utility) {
+            warmBundledMetadataWork()
+        }
+        bundledSHALock.unlock()
     }
 
     private static let slots: [(resource: String, filename: String)] = [
@@ -116,8 +135,12 @@ enum KNSOnlineSourceService {
         }
 
         if hasAny {
-            let bundledLabel = bundledPlainSHA256Cached().map { String($0.prefix(8)) } ?? "local"
-            return KNSPayloadStatus(source: .bundled, versionLabel: bundledLabel, updatedAt: lastChecked)
+            let bundledLabel = lightweightPatchVersionLabel()
+            return KNSPayloadStatus(
+                source: .bundled,
+                versionLabel: bundledLabel == "—" ? "local" : bundledLabel,
+                updatedAt: lastChecked
+            )
         }
 
         return KNSPayloadStatus(source: .none, versionLabel: "—", updatedAt: lastChecked)
@@ -242,6 +265,9 @@ enum KNSOnlineSourceService {
         let plain = try decryptCoreAssets(data)
         let out = exportDirectory().appendingPathComponent(filename)
         try plain.write(to: out, options: .atomic)
+        if filename == slots[0].filename {
+            rememberExportPlainLabel(plain)
+        }
     }
 
     private static func materializeBundledExportsIfMissing() throws {
@@ -255,30 +281,69 @@ enum KNSOnlineSourceService {
             let encrypted = try Data(contentsOf: bundled, options: [.mappedIfSafe])
             let plain = try decryptCoreAssets(encrypted)
             try plain.write(to: out, options: .atomic)
+            if slot.filename == slots[0].filename {
+                rememberExportPlainLabel(plain)
+            }
             log("kns: materialized bundled \(slot.filename) -> KNS-Patch")
         }
     }
 
     private static func reconcileBundledCacheIfNeeded() {
-        guard let currentBundledSHA = bundledPlainSHA256Cached() else { return }
+        guard let token = bundledResourceFingerprint() else { return }
         let defaults = UserDefaults.standard
-        let recorded = defaults.string(forKey: bundledPlainSHAKey)
-        if recorded != currentBundledSHA {
-            if recorded != nil {
-                defaults.removeObject(forKey: cachedBundleKey)
-                log("kns: bundled IPA payload changed — cleared online version marker")
-            }
-            defaults.set(currentBundledSHA, forKey: bundledPlainSHAKey)
+        let recordedToken = defaults.string(forKey: bundledResourceTokenKey)
+        guard recordedToken != token else { return }
+        defaults.set(token, forKey: bundledResourceTokenKey)
+        if recordedToken != nil {
+            defaults.removeObject(forKey: cachedBundleKey)
+            log("kns: bundled IPA payload changed — cleared online version marker")
         }
+        defaults.removeObject(forKey: bundledPlainSHAKey)
+        bundledSHALock.lock()
+        memoizedBundledPlainSHA = nil
+        bundledSHALock.unlock()
+        warmBundledMetadataIfNeeded()
     }
 
     private static func bundledPlainSHA256Cached() -> String? {
         bundledSHALock.lock()
         defer { bundledSHALock.unlock() }
         if let memoizedBundledPlainSHA { return memoizedBundledPlainSHA }
-        guard let computed = try? bundledPlainSHA256() else { return nil }
+        if let stored = UserDefaults.standard.string(forKey: bundledPlainSHAKey), !stored.isEmpty {
+            memoizedBundledPlainSHA = stored
+            return stored
+        }
+        return nil
+    }
+
+    private static func warmBundledMetadataWork() {
+        defer {
+            bundledSHALock.lock()
+            warmMetadataTask = nil
+            bundledSHALock.unlock()
+        }
+        guard let computed = try? bundledPlainSHA256() else { return }
+        bundledSHALock.lock()
         memoizedBundledPlainSHA = computed
-        return computed
+        bundledSHALock.unlock()
+        UserDefaults.standard.set(computed, forKey: bundledPlainSHAKey)
+    }
+
+    private static func bundledResourceFingerprint() -> String? {
+        guard let url = Bundle.main.url(forResource: slots[0].resource, withExtension: "dat") else {
+            return nil
+        }
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return nil
+        }
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return "\(build):\(size)"
+    }
+
+    private static func rememberExportPlainLabel(_ plain: Data) {
+        let label = String(sha256Hex(plain).prefix(8))
+        UserDefaults.standard.set(label, forKey: exportPlainSHAKey)
     }
 
     private static func bundledPlainSHA256() throws -> String {

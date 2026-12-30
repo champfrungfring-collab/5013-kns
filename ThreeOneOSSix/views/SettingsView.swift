@@ -313,11 +313,9 @@ struct SettingsView: View {
             .tint(theme.accent)
             .navigationTitle(language.text("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .task {
-                let label = await Task.detached(priority: .utility) {
-                    KNSOnlineSourceService.currentStatus().versionLabel
-                }.value
-                knsPatchVersionLabel = label
+            .onAppear {
+                KNSOnlineSourceService.warmBundledMetadataIfNeeded()
+                knsPatchVersionLabel = KNSOnlineSourceService.lightweightPatchVersionLabel()
             }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {

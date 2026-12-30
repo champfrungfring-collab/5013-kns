@@ -13,7 +13,7 @@ struct KNSRoVPatchView: View {
     @State private var isWorking = false
     @State private var statusNote: String?
 
-    @State private var onlineStatus = KNSOnlineSourceService.currentStatus()
+    @State private var onlineStatus = KNSRoVPatchView.initialOnlineStatus()
     @State private var onlineNote: String?
     @State private var isCheckingOnline = false
     @State private var didInitialOnlineCheck = false
@@ -33,6 +33,7 @@ struct KNSRoVPatchView: View {
         .navigationTitle("KNS · RoV")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            KNSOnlineSourceService.warmBundledMetadataIfNeeded()
             rescan()
             onlineStatus = KNSOnlineSourceService.currentStatus()
             if onlineUpdateEnabled, !didInitialOnlineCheck {
@@ -389,5 +390,13 @@ struct KNSRoVPatchView: View {
                 }
             }
         }
+    }
+
+    private static func initialOnlineStatus() -> KNSPayloadStatus {
+        KNSPayloadStatus(
+            source: .none,
+            versionLabel: KNSOnlineSourceService.lightweightPatchVersionLabel(),
+            updatedAt: nil
+        )
     }
 }
