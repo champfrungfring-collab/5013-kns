@@ -259,7 +259,7 @@ struct KNSRoVPatchView: View {
             .disabled(isScanning || isWorking)
 
             if inspection.hits.isEmpty, inspection.isInstalled, !isScanning {
-                Text("ไม่พบ HeroSkin_*.bytes ใน container — ลองเปิดเกมครั้งหนึ่งก่อนแล้วสแกนใหม่")
+                Text("ไม่พบ HeroSkin_*.bytes — บน iOS 26+ ต้องได้ sandbox grant แล้วสแกนใหม่ หรือเปิด RoV ให้มีโฟลเดอร์ Documents แล้วจะใช้ path IFix อัตโนมัติ")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

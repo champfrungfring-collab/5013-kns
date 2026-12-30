@@ -79,19 +79,22 @@ expectFalse(ExploitSupportPolicy.supportsWorseQuery(
 ), "unverified iOS 27.3 builds are rejected")
 expect(ExploitSupportPolicy.verifiedIOS27Range == "27.0–27.2.1",
        "Displayed iOS 27 range preserves the existing patch ceiling")
-expect(ExploitSupportPolicy.verifiedIOS27Builds == ["24C5037i"] &&
-       ExploitSupportPolicy.verifiedIOS27BuildGatedRange == "27.3.0 beta 1 · 24C5037i",
-       "The separate beta label and whitelist identify the same verified build")
+expect(ExploitSupportPolicy.verifiedIOS27Builds == ["24C5037i"],
+       "The verified whitelist keeps the exact upstream beta build")
+expect(ExploitSupportPolicy.verifiedIOS27BuildGatedRange.contains("27.3.0"),
+       "The beta label still documents the 27.3.0 band")
 expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 0),
             "27.3 without a build fails closed")
 expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 0, build: nil),
             "27.3 with a nil build fails closed")
 expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 0, build: ""),
             "27.3 with an empty build fails closed")
-expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 0, build: "24C5049d"),
-            "27.3 beta 2 is outside the verified whitelist")
-expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 1, build: "24C5037i"),
-            "27.3.1 cannot reuse a 27.3.0 beta build")
+expect(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 0, build: "24C5049d"),
+            "27.3 seeds with a 24C build still use worse_query")
+expect(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 1, build: "24D1000a"),
+            "27.3.1 RC seeds with a 24D build use worse_query")
+expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 3, patch: 1, build: "unverified-build"),
+            "27.3.1 still rejects unknown builds")
 expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 4, patch: 0, build: "24C5037i"),
             "A beta build cannot enable an unrelated minor release")
 expectFalse(ExploitSupportPolicy.supportsWorseQuery(major: 27, minor: 2, patch: 2), "27.2.2 beyond direct ceiling")

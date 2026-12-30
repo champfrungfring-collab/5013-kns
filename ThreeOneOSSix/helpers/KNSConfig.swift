@@ -19,4 +19,11 @@ enum KNSConfig {
         "HeroSkin_3.bytes",
         "HeroSkin_4.bytes",
     ]
+
+    /// Same layout as 3105 AOV / iFix (RoV TH).
+    static let rovPayloadIFixDirectory = "Documents/Resources/IFix"
+
+    static func rovInstallRelativePath(for filename: String) -> String {
+        "\(rovPayloadIFixDirectory)/\(filename)"
+    }
 }

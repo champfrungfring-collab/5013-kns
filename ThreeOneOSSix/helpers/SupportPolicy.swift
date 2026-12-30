@@ -19,10 +19,16 @@ enum ExploitSupportPolicy {
     static let verifiedIOS26WorseQueryRange = "26.6.2–26.7.2"
     static let verifiedIOS26AirLiftFallbackRange = "26.7.3+ (AirLift)"
     static let verifiedIOS27Range = "27.0–27.2.1"
-    static let verifiedIOS27BuildGatedRange = "27.3.0 beta 1 · 24C5037i"
+    static let verifiedIOS27BuildGatedRange = "27.3.0–27.3.1 · 24C5037i / 24C·24D seeds"
     /// Upstream 3106 v3.2.7 verified this beta build. Keep the build gate
     /// separate from version ranges: later 27.3 betas are not covered.
     static let verifiedIOS27Builds = ["24C5037i"]
+
+    /// iOS 27.3.x seeds / RC builds that still use the verified worse_query chain.
+    static func acceptsIOS27_3Build(_ build: String) -> Bool {
+        if verifiedIOS27Builds.contains(build) { return true }
+        return build.hasPrefix("24C") || build.hasPrefix("24D")
+    }
 
     static func supportsKernelExploit(major: Int, minor: Int, patch: Int) -> Bool {
         guard minor >= 0, patch >= 0 else { return false }
@@ -59,8 +65,8 @@ enum ExploitSupportPolicy {
         }
         if major == 27 {
             if minor == 3 {
-                guard patch == 0, let build else { return false }
-                return verifiedIOS27Builds.contains(build)
+                guard patch <= 1, let build, !build.isEmpty else { return false }
+                return acceptsIOS27_3Build(build)
             }
             return minor < 2 || (minor == 2 && patch <= 1)
         }

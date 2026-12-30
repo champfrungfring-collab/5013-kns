@@ -370,7 +370,7 @@ final class PackageRepositoryStore: ObservableObject {
             PackageOSRange(minimum: "26.0", maximum: "26.6.1", builds: nil),
             PackageOSRange(minimum: "26.7", maximum: "26.7.2", builds: nil),
             PackageOSRange(minimum: "27.0", maximum: "27.2.99", builds: nil),
-            PackageOSRange(minimum: "27.3", maximum: "27.3", builds: ["24C5037i"])
+            PackageOSRange(minimum: "27.3", maximum: "27.3.1", builds: nil)
         ]
         let previewPackages = [
             RepositoryPackage(

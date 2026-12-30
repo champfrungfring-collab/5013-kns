@@ -46,46 +46,47 @@ enum KNSTRoVPatchService {
 
     static func inspect() -> KNSTRoVInspection {
         let applied = DevicePatchService.latestReceipt(projectID: projectID) != nil
-        guard let containerPath = ContainerStore.resolveAppContainerPath(bundleID: KNSConfig.rovBundleID),
-              ContainerStore.isApplicationContainerPath(containerPath) else {
+        guard let granted = withGrantedRoVContainer({ containerURL, _ in
+            scanPayloadPaths(containerURL: containerURL)
+        }) else {
             return KNSTRoVInspection(isInstalled: false, isApplied: applied, hits: [])
         }
-        return KNSTRoVInspection(isInstalled: true, isApplied: applied, hits: scanPayloadPaths(containerPath: containerPath))
+        return KNSTRoVInspection(isInstalled: true, isApplied: applied, hits: granted)
     }
 
     static func scanPayloadPaths(containerPath: String? = nil) -> [KNSTRoVPathHit] {
-        let path = containerPath
-            ?? ContainerStore.resolveAppContainerPath(bundleID: KNSConfig.rovBundleID)
-        guard let path,
-              ContainerStore.isApplicationContainerPath(path) else {
+        if let containerPath,
+           ContainerStore.isApplicationContainerPath(containerPath) {
+            let containerURL = PatchPathValidator.canonicalFileURL(
+                URL(fileURLWithPath: containerPath, isDirectory: true)
+            )
+            return payloadHits(in: containerURL)
+        }
+        guard let hits = withGrantedRoVContainer({ containerURL, _ in
+            payloadHits(in: containerURL)
+        }) else {
             return []
         }
-        let containerURL = PatchPathValidator.canonicalFileURL(
-            URL(fileURLWithPath: path, isDirectory: true)
-        )
-        var hits: [KNSTRoVPathHit] = []
-        for filename in KNSConfig.rovPayloadFilenames {
-            for relative in findPayloadRelativePaths(in: containerURL, filename: filename) {
-                hits.append(KNSTRoVPathHit(filename: filename, relativePath: relative))
-            }
-        }
-        return hits.sorted {
-            $0.filename == $1.filename
-                ? $0.relativePath < $1.relativePath
-                : $0.filename < $1.filename
-        }
+        return hits
     }
 
     static func apply() throws -> [String] {
         try KNSOnlineSourceService.ensureExportPayloadsAvailable()
-        guard let containerPath = ContainerStore.resolveAppContainerPath(bundleID: KNSConfig.rovBundleID),
-              ContainerStore.isApplicationContainerPath(containerPath) else {
+        guard let granted = withGrantedRoVContainer({ containerURL, _ in
+            containerURL
+        }) else {
             throw KNSTRoVPatchError.gameNotInstalled
         }
-        let containerURL = PatchPathValidator.canonicalFileURL(
-            URL(fileURLWithPath: containerPath, isDirectory: true)
-        )
+        let containerURL = granted
         let exportDir = KNSOnlineSourceService.exportDirectory()
+
+        var activeGrants: [Int64] = []
+        defer { activeGrants.forEach { SandboxAccess.release($0) } }
+        func retainGrant(to path: String) {
+            let handle = ContainerStore.grantContainerAccess(path)
+            if handle >= 0 { activeGrants.append(handle) }
+        }
+        retainGrant(to: containerURL.path)
 
         if let existingReceipt = DevicePatchService.latestReceipt(projectID: projectID) {
             do {
@@ -201,6 +202,44 @@ enum KNSTRoVPatchService {
         try udid.write(to: dir.appendingPathComponent("kns_udid.txt"), atomically: true, encoding: .utf8)
     }
 
+    private static func payloadHits(in containerURL: URL) -> [KNSTRoVPathHit] {
+        var hits: [KNSTRoVPathHit] = []
+        for filename in KNSConfig.rovPayloadFilenames {
+            for relative in findPayloadRelativePaths(in: containerURL, filename: filename) {
+                hits.append(KNSTRoVPathHit(filename: filename, relativePath: relative))
+            }
+        }
+        return hits.sorted {
+            $0.filename == $1.filename
+                ? $0.relativePath < $1.relativePath
+                : $0.filename < $1.filename
+        }
+    }
+
+    /// iOS 26+ needs a retained sandbox grant before enumerating another app's container.
+    private static func withGrantedRoVContainer<T>(
+        _ body: (URL, String) throws -> T
+    ) rethrows -> T? {
+        var grants: [Int64] = []
+        defer { grants.forEach { SandboxAccess.release($0) } }
+        func retainGrant(to path: String) {
+            let handle = ContainerStore.grantContainerAccess(path)
+            if handle >= 0 { grants.append(handle) }
+        }
+        guard let containerPath = ContainerStore.resolveAppContainerPath(
+            bundleID: KNSConfig.rovBundleID,
+            prepareAccess: { retainGrant(to: $0) }
+        ),
+              ContainerStore.isApplicationContainerPath(containerPath) else {
+            return nil
+        }
+        retainGrant(to: containerPath)
+        let containerURL = PatchPathValidator.canonicalFileURL(
+            URL(fileURLWithPath: containerPath, isDirectory: true)
+        )
+        return try body(containerURL, containerPath)
+    }
+
     static func findPayloadRelativePaths(
         in containerRoot: URL,
         filename: String,
@@ -213,16 +252,45 @@ enum KNSTRoVPatchService {
             filename: filename,
             fileManager: fileManager
         )
+        let scanned: [String]
         if !inDocuments.isEmpty {
-            return inDocuments
+            scanned = inDocuments
+        } else {
+            scanned = scanDirectory(
+                containerRoot,
+                relativeTo: containerRoot,
+                filename: filename,
+                skipTopLevelNames: ["tmp", ".Trash", "SystemData"],
+                fileManager: fileManager
+            )
         }
-        return scanDirectory(
-            containerRoot,
-            relativeTo: containerRoot,
-            filename: filename,
-            skipTopLevelNames: ["tmp", ".Trash", "SystemData"],
-            fileManager: fileManager
-        )
+        if !scanned.isEmpty {
+            return scanned
+        }
+        return installFallbackRelativePaths(in: containerRoot, filename: filename, fileManager: fileManager)
+    }
+
+    private static func installFallbackRelativePaths(
+        in containerRoot: URL,
+        filename: String,
+        fileManager: FileManager
+    ) -> [String] {
+        let installRelative = KNSConfig.rovInstallRelativePath(for: filename)
+        guard let canonical = try? PatchPathValidator.canonicalRelativePath(installRelative) else {
+            return []
+        }
+        let targetURL = containerRoot.appendingPathComponent(installRelative)
+        var isDirectory: ObjCBool = false
+        if fileManager.fileExists(atPath: targetURL.path, isDirectory: &isDirectory), !isDirectory.boolValue {
+            return [canonical]
+        }
+        let docs = containerRoot.appendingPathComponent("Documents", isDirectory: true)
+        var docsIsDir: ObjCBool = false
+        if fileManager.fileExists(atPath: docs.path, isDirectory: &docsIsDir), docsIsDir.boolValue {
+            log("kns-rov: IFix install target for \(filename) -> \(canonical)")
+            return [canonical]
+        }
+        return []
     }
 
     private static func scanDirectory(
