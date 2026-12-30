@@ -363,9 +363,6 @@ enum KNSOnlineSourceService {
         if let urlError = error as? URLError {
             return urlError.localizedDescription
         }
-        if let ck = error as? CryptoKitError, ck == .authenticationFailure {
-            return "ไฟล์ CoreAssets ไม่ตรงรุ่น (AAD 5013) — มักเป็น CoreAssets ของ 3105 บนแพ็กเกจ 5013 หรือ IPA เก่าก่อนแยก client"
-        }
         let text = error.localizedDescription
         if text.contains("authentication") || text.contains("CryptoKitError error 3") {
             return "ไฟล์ CoreAssets ไม่ตรงรุ่น (AAD 5013) — ให้แอดมิน sync CoreAssets client 5013 ขึ้น knstest หรือติดตั้ง IPA 5013 ล่าสุด"
