@@ -47,7 +47,7 @@ enum KNSTRoVPatchService {
     static func inspect() -> KNSTRoVInspection {
         let applied = DevicePatchService.latestReceipt(projectID: projectID) != nil
         guard let granted = withGrantedRoVContainer({ containerURL, _ in
-            scanPayloadPaths(containerURL: containerURL)
+            scanPayloadPaths(containerPath: containerURL.path)
         }) else {
             return KNSTRoVInspection(isInstalled: false, isApplied: applied, hits: [])
         }
